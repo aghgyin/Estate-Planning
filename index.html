@@ -324,42 +324,68 @@
 
   <section id="moduleB" class="module" aria-labelledby="tabB">
     <h1>模組 B：勞保／國保退休給付試算</h1>
-    <p class="note">第一階段：勞保單人試算（年金 A/B 式擇優、一次金、提前減給／延後增給）。國保、雙人比較、過世情境與農保將於後續階段加入。</p>
+    <p class="note">涵蓋勞保、國保、農保／老農津貼，支援本人＋配偶雙人比較，並可模擬過世情境與遺屬給付。</p>
 
     <div class="card">
-      <h2>① 基本資料</h2>
+      <h2>① 本人資料</h2>
+      <div id="p1Fields"></div>
+    </div>
+
+    <div class="card">
+      <h2>② 配偶資料</h2>
+      <div class="checkbox-row">
+        <input type="checkbox" id="p2None" onchange="toggleSpouse()">
+        <label for="p2None">無配偶／不需列入試算</label>
+      </div>
+      <div id="p2Fields"></div>
+    </div>
+
+    <button type="button" onclick="runRetirementCalc()">試算退休給付</button>
+    <div id="retireOutput"></div>
+
+    <div class="card">
+      <h2>③ 過世情境模擬</h2>
+      <p class="note">模擬本人或配偶於特定年齡過世時，遺屬得請領的給付，以及存活方原有給付的變動。</p>
       <div class="card-grid cols-3">
         <div>
-          <label for="bCurrentAge">現在年齡</label>
-          <input type="number" id="bCurrentAge" min="0" value="55">
+          <label for="deathWho">過世對象</label>
+          <select id="deathWho">
+            <option value="p1">本人</option>
+            <option value="p2">配偶</option>
+          </select>
         </div>
         <div>
-          <label for="bClaimAge">預計請領年齡</label>
-          <input type="number" id="bClaimAge" min="55" max="70" value="65">
+          <label for="deathAge">過世時年齡</label>
+          <input type="number" id="deathAge" min="0" value="70">
         </div>
         <div>
-          <label for="bYears">
-            <span class="term" data-def="加保期間所有月份的投保薪資年資合計，滿一年以365天或12個月計算，未滿整年部分依實際月數比例計算。">勞保年資</span>
-            （年）
-          </label>
-          <input type="number" id="bYears" min="0" step="0.5" value="30">
+          <label for="deathChildren">子女人數</label>
+          <input type="number" id="deathChildren" min="0" value="0">
+        </div>
+      </div>
+      <p class="note">若無配偶與子女，才會依序判斷下列順位（父母 → 祖父母 → 受扶養孫子女 → 受扶養兄弟姊妹）：</p>
+      <div class="card-grid cols-3">
+        <div>
+          <label for="deathParents">健在父母人數</label>
+          <input type="number" id="deathParents" min="0" max="2" value="0">
+        </div>
+        <div>
+          <label for="deathGrandparents">健在（受其扶養）祖父母人數</label>
+          <input type="number" id="deathGrandparents" min="0" max="4" value="0">
+        </div>
+        <div>
+          <label for="deathGrandchildren">受扶養孫子女人數</label>
+          <input type="number" id="deathGrandchildren" min="0" value="0">
         </div>
       </div>
       <div class="card-grid cols-2">
         <div>
-          <label for="bAvgWage">
-            平均月投保薪資（年金用，
-            <span class="term" data-def="按加保期間最高60個月之月投保薪資平均計算；參加保險未滿5年者，按實際投保年資之平均月投保薪資計算。">最高60個月平均</span>
-            ，留空僅顯示公式）
-          </label>
-          <input type="number" id="bAvgWage" min="0" step="1" placeholder="例如 45800">
-        </div>
-        <div class="checkbox-row" style="margin-top:2.1rem;">
-          <input type="checkbox" id="bPre2009">
-          <label for="bPre2009">2009年1月1日勞保年金制度施行前已有勞保年資（可選擇一次請領老年給付）</label>
+          <label for="deathSiblings">受扶養兄弟姊妹人數</label>
+          <input type="number" id="deathSiblings" min="0" value="0">
         </div>
       </div>
-      <button type="button" onclick="runLaborCalc()">試算勞保老年給付</button>
+      <button type="button" onclick="runDeathScenario()">模擬過世情境</button>
+      <div id="deathOutput"></div>
     </div>
 
     <div id="laborOutput"></div>
@@ -839,7 +865,7 @@ function runComparison() {
   initTerms(document.getElementById("comparisonOutput"));
 }
 
-/* ===================== 模組 B：勞保單人試算（獨立函式，未來可擴充） ===================== */
+/* ===================== 模組 B：勞保／國保／農保 計算（獨立函式，未來可擴充） ===================== */
 function laborFormulaA(avgWage, years) {
   const c = MODULE_B_CONSTANTS.laborPension;
   return avgWage * years * (c.formulaARatePercent / 100) + c.formulaABase;
@@ -869,77 +895,274 @@ function laborLumpSumMonths(years) {
   return Math.min(first + after, c.maxMonthsBefore60);
 }
 
-function runLaborCalc() {
-  const currentAge = Number(document.getElementById("bCurrentAge").value || 0);
-  const claimAge = Number(document.getElementById("bClaimAge").value || 65);
-  const years = Number(document.getElementById("bYears").value || 0);
-  const avgWageRaw = document.getElementById("bAvgWage").value;
-  const avgWage = avgWageRaw === "" ? null : Number(avgWageRaw);
-  const pre2009 = document.getElementById("bPre2009").checked;
-  const c = MODULE_B_CONSTANTS.laborPension;
-  const fullAge = c.fullClaimAge;
+function nationalFormulaA(years) {
+  const c = MODULE_B_CONSTANTS.nationalPension;
+  return c.monthlyInsuredAmount * years * (c.formulaARatePercent / 100) + c.formulaAAddOn;
+}
+function nationalFormulaB(years) {
+  const c = MODULE_B_CONSTANTS.nationalPension;
+  return c.monthlyInsuredAmount * years * (c.formulaBRatePercent / 100);
+}
 
-  let html = `<div class="card"><h2>勞保老年給付試算結果</h2>`;
-  html += `<p class="note">法定請領年齡：本工具預設為65歲（<span class="term" data-def="${c.fullAgeTableNote}">依出生年次對照表</span>，民國51年次以後出生者一律65歲）；可提前最多${c.earlyMaxYears}年或延後最多${c.delayMaxYears}年請領。</p>`;
+/* ---- 本人／配偶 欄位樣板 ---- */
+function personFieldsHTML(prefix) {
+  return `
+    <div class="card-grid cols-3">
+      <div><label for="${prefix}CurrentAge">現在年齡</label><input type="number" id="${prefix}CurrentAge" min="0" value="55"></div>
+      <div><label for="${prefix}ClaimAge">預計（或已）請領年齡</label><input type="number" id="${prefix}ClaimAge" min="55" max="70" value="65"></div>
+      <div><label for="${prefix}ApplyStatus">已申請狀態</label>
+        <select id="${prefix}ApplyStatus" onchange="toggleActualAmount('${prefix}')">
+          <option value="notApplied">未申請</option>
+          <option value="monthly">已月領中</option>
+          <option value="lump">已一次領完（僅勞保）</option>
+        </select>
+      </div>
+    </div>
+    <div class="card-grid cols-3">
+      <div><label for="${prefix}LaborYears">勞保年資（年）</label><input type="number" id="${prefix}LaborYears" min="0" step="0.5" value="0"></div>
+      <div><label for="${prefix}AvgWage">平均月投保薪資（留空僅顯示公式）</label><input type="number" id="${prefix}AvgWage" min="0" step="1" placeholder="例如 45800"></div>
+      <div class="checkbox-row" style="margin-top:2.1rem;"><input type="checkbox" id="${prefix}Pre2009"><label for="${prefix}Pre2009">2009年前已有勞保年資（可選一次領）</label></div>
+    </div>
+    <div class="card-grid cols-3">
+      <div><label for="${prefix}NatYears">國保年資（年）</label><input type="number" id="${prefix}NatYears" min="0" step="0.5" value="0"></div>
+      <div class="checkbox-row" style="margin-top:2.1rem;"><input type="checkbox" id="${prefix}HasFarmer" onchange="toggleFarmer('${prefix}')"><label for="${prefix}HasFarmer">有農保身分</label></div>
+      <div id="${prefix}FarmerYearsWrap" style="display:none;"><label for="${prefix}FarmerYears">農保年資（年）</label><input type="number" id="${prefix}FarmerYears" min="0" step="0.5" value="0"></div>
+    </div>
+    <div id="${prefix}ActualAmountWrap" style="display:none;">
+      <label for="${prefix}ActualAmount">目前每月實際領取總額（勞保＋國保合計）</label>
+      <input type="number" id="${prefix}ActualAmount" min="0" step="1" placeholder="例如 25000">
+    </div>
+  `;
+}
+function toggleFarmer(prefix) {
+  const on = document.getElementById(prefix + "HasFarmer").checked;
+  document.getElementById(prefix + "FarmerYearsWrap").style.display = on ? "" : "none";
+}
+function toggleActualAmount(prefix) {
+  const status = document.getElementById(prefix + "ApplyStatus").value;
+  document.getElementById(prefix + "ActualAmountWrap").style.display = status === "monthly" ? "" : "none";
+}
+function toggleSpouse() {
+  const none = document.getElementById("p2None").checked;
+  document.getElementById("p2Fields").style.display = none ? "none" : "";
+  document.getElementById("deathWho").querySelector('option[value="p2"]').disabled = none;
+  if (none) document.getElementById("deathWho").value = "p1";
+}
 
-  if (avgWage === null || avgWage <= 0 || years <= 0) {
-    html += `
-      <div class="formula">老年年金 A式 ＝ 平均月投保薪資 × 年資 × ${c.formulaARatePercent}% + ${c.formulaABase}元</div>
-      <div class="formula">老年年金 B式 ＝ 平均月投保薪資 × 年資 × ${c.formulaBRatePercent}%</div>
-      <p class="note">兩式擇優發給。請輸入年資與平均月投保薪資以實際試算金額。</p>`;
-  } else {
-    const A = laborFormulaA(avgWage, years);
-    const B = laborFormulaB(avgWage, years);
+function readPerson(prefix) {
+  const g = (id) => document.getElementById(prefix + id);
+  const avgWageRaw = g("AvgWage").value;
+  return {
+    currentAge: Number(g("CurrentAge").value || 0),
+    claimAge: Number(g("ClaimAge").value || 65),
+    applyStatus: g("ApplyStatus").value,
+    laborYears: Number(g("LaborYears").value || 0),
+    avgWage: avgWageRaw === "" ? 0 : Number(avgWageRaw),
+    pre2009: g("Pre2009").checked,
+    natYears: Number(g("NatYears").value || 0),
+    hasFarmer: g("HasFarmer").checked,
+    farmerYears: Number(g("FarmerYears").value || 0),
+    actualAmount: Number(g("ActualAmount").value || 0),
+  };
+}
+
+function calcPersonPension(p) {
+  const lc = MODULE_B_CONSTANTS.laborPension;
+  let laborMonthly = 0, laborNote = "無勞保年資或未輸入平均投保薪資，僅顯示公式。";
+  if (p.laborYears > 0 && p.avgWage > 0) {
+    const A = laborFormulaA(p.avgWage, p.laborYears);
+    const B = laborFormulaB(p.avgWage, p.laborYears);
     const chosen = Math.max(A, B);
-    const chosenLabel = A >= B ? "A式" : "B式";
-    const adj = laborClaimAgeAdjust(claimAge, fullAge);
-    const finalMonthly = chosen * (1 + adj.pct);
+    const adj = laborClaimAgeAdjust(p.claimAge, lc.fullClaimAge);
+    laborMonthly = chosen * (1 + adj.pct);
+    laborNote = `${A >= B ? "A式" : "B式"}擇優，${adj.label}，月領約 ${Math.round(laborMonthly).toLocaleString()} 元`;
+  }
 
+  let nationalMonthly = 0, nationalNote = "無國保年資。", forcedB = false;
+  if (p.natYears > 0) {
+    forcedB = p.laborYears > 0 && p.avgWage > 0;
+    const A = nationalFormulaA(p.natYears);
+    const B = nationalFormulaB(p.natYears);
+    nationalMonthly = forcedB ? B : Math.max(A, B);
+    nationalNote = forcedB
+      ? `因已有勞保老年給付資格，依規定排除A式，僅能適用B式，月領約 ${Math.round(nationalMonthly).toLocaleString()} 元`
+      : `${A >= B ? "A式" : "B式"}擇優，月領約 ${Math.round(nationalMonthly).toLocaleString()} 元`;
+  }
+
+  const fc = MODULE_B_CONSTANTS.farmerInsurance;
+  let farmerEligible = false, farmerAllowance = 0, farmerNote = "";
+  if (p.hasFarmer) {
+    farmerEligible = p.claimAge >= fc.eligibleAge && p.farmerYears >= fc.eligibleYears;
+    farmerAllowance = farmerEligible ? fc.oldFarmerAllowanceCurrent : 0;
+    farmerNote = farmerEligible
+      ? `符合老農津貼資格，現行每月 ${fc.oldFarmerAllowanceCurrent.toLocaleString()} 元（${fc.oldFarmerAllowancePendingNote}）`
+      : `尚未同時符合資格（需年滿${fc.eligibleAge}歲且農保年資滿${fc.eligibleYears}年；${fc.halfAllowanceNote}）`;
+  }
+
+  let natOrFarmer = nationalMonthly, exclusionNote = "";
+  if (farmerEligible && nationalMonthly > 0) {
+    natOrFarmer = Math.max(farmerAllowance, nationalMonthly);
+    exclusionNote = `${fc.exclusionNote}系統取較高者：${farmerAllowance >= nationalMonthly ? "老農津貼" : "國保老年年金"}。`;
+  } else if (farmerEligible) {
+    natOrFarmer = farmerAllowance;
+  }
+
+  const total = laborMonthly + natOrFarmer;
+  return { laborMonthly, laborNote, nationalMonthly, nationalNote, forcedB, farmerEligible, farmerAllowance, farmerNote, natOrFarmer, exclusionNote, total };
+}
+
+function personOutputHTML(label, p, r) {
+  let html = `<div class="compare-card"><h3>${label}</h3>`;
+  if (p.avgWage <= 0 || p.laborYears <= 0) {
+    const lc = MODULE_B_CONSTANTS.laborPension;
+    html += `<div class="formula">勞保 A式＝平均月投保薪資×年資×${lc.formulaARatePercent}%+${lc.formulaABase}；B式＝平均月投保薪資×年資×${lc.formulaBRatePercent}%（兩式擇優）</div>`;
+  } else {
+    html += `<p class="note">勞保：${r.laborNote}</p>`;
+  }
+  if (p.natYears > 0) {
+    html += `<p class="note">國保：${r.nationalNote}</p>`;
+  }
+  if (p.hasFarmer) {
+    html += `<p class="note">農保／老農津貼：${r.farmerNote}</p>`;
+    if (r.exclusionNote) html += `<p class="note" style="color:var(--warn);">${r.exclusionNote}</p>`;
+  }
+  html += `<p class="note"><b>合計月領（勞保＋國保／老農擇一）約 ${Math.round(r.total).toLocaleString()} 元</b></p>`;
+
+  if (p.pre2009 && p.laborYears > 0 && p.avgWage > 0) {
+    const lc = MODULE_B_CONSTANTS.laborPension;
+    const months = laborLumpSumMonths(p.laborYears);
+    const lumpSum = p.avgWage * months;
+    const breakEvenYears = r.laborMonthly > 0 ? (lumpSum / r.laborMonthly) / 12 : 0;
     html += `
-      <div class="formula">A式 ＝ ${avgWage.toLocaleString()} × ${years} × ${c.formulaARatePercent}% + ${c.formulaABase} ＝ 約 ${Math.round(A).toLocaleString()} 元/月</div>
-      <div class="formula">B式 ＝ ${avgWage.toLocaleString()} × ${years} × ${c.formulaBRatePercent}% ＝ 約 ${Math.round(B).toLocaleString()} 元/月</div>
-      <p class="note">兩式擇優：<b>${chosenLabel}</b>較高，月領約 ${Math.round(chosen).toLocaleString()} 元（未調整前）。</p>
-      <p class="note">請領年齡 ${claimAge} 歲，${adj.label}，調整後月領約 <b>${Math.round(finalMonthly).toLocaleString()} 元</b>。</p>
+      <h4>一次請領老年給付（可選）</h4>
+      <div class="formula">給付月數 ${months} 個月 × 平均月投保薪資 ${p.avgWage.toLocaleString()} ＝ 約 ${Math.round(lumpSum).toLocaleString()} 元</div>
+      <p class="note">損益兩平約 ${breakEvenYears.toFixed(1)} 年（內政部${MODULE_B_CONSTANTS.lifeExpectancy.tableYear}平均壽命 ${MODULE_B_CONSTANTS.lifeExpectancy.overall} 歲可供參考）。一次領完後身故，遺屬不得再請領勞保相關給付。</p>
     `;
-
-    // 提前/延後對照表
-    let tableRows = "";
-    for (let age = fullAge - c.earlyMaxYears; age <= fullAge + c.delayMaxYears; age++) {
-      const a = laborClaimAgeAdjust(age, fullAge);
-      const amt = Math.round(chosen * (1 + a.pct));
-      const isChosen = age === claimAge;
-      tableRows += `<tr style="${isChosen ? "color:var(--accent);font-weight:700;" : ""}"><td>${age}歲</td><td>${amt.toLocaleString()} 元/月</td><td>${a.label}</td></tr>`;
-    }
-    html += `
-      <h3>不同請領年齡對照</h3>
-      <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">
-        <tr style="text-align:left;color:var(--text-dim);"><th>請領年齡</th><th>月領金額</th><th>調整說明</th></tr>
-        ${tableRows}
-      </table></div>
-    `;
-
-    // 一次金比較
-    if (pre2009) {
-      const months = laborLumpSumMonths(years);
-      const lumpSum = avgWage * months;
-      const breakEvenMonths = finalMonthly > 0 ? lumpSum / finalMonthly : 0;
-      const breakEvenYears = breakEvenMonths / 12;
-      const breakEvenAge = claimAge + breakEvenYears;
-      html += `
-        <h3>一次請領老年給付（因有2009年前年資，可選擇）</h3>
-        <div class="formula">給付月數 ＝ min(前15年×1個月 + 超過15年部分×2個月, 45個月)（60歲前年資，本工具簡化未拆分60歲後年資，如有請洽勞保局精算）＝ ${months} 個月</div>
-        <div class="formula">一次金總額 ＝ 平均月投保薪資（近3年/36個月平均，本工具簡化沿用同一平均薪資輸入）× ${months} 個月 ＝ 約 ${Math.round(lumpSum).toLocaleString()} 元</div>
-        <p class="note">損益兩平：約在請領後 <b>${breakEvenYears.toFixed(1)} 年</b>（約 ${breakEvenAge.toFixed(0)} 歲）月領年金累積金額會超過一次金總額。</p>
-        <p class="note">內政部${MODULE_B_CONSTANTS.lifeExpectancy.tableYear}平均壽命為 ${MODULE_B_CONSTANTS.lifeExpectancy.overall} 歲（男${MODULE_B_CONSTANTS.lifeExpectancy.male}歲、女${MODULE_B_CONSTANTS.lifeExpectancy.female}歲），可作為損益兩平年齡的參考對照，惟平均餘命為母體統計，不代表個人實際壽命。</p>
-        <p class="note" style="color:var(--warn);">⚠️ 月領年金者身故後，遺屬可請領遺屬年金（原年金×${c.survivorPensionRate * 100}%，有最低保障）或遺屬津貼／差額給付；一次請領老年給付後身故，遺屬則無法再請領勞保相關給付，這是一次領與月領的核心差異之一，請一併考量家庭狀況。</p>
-      `;
-    } else {
-      html += `<p class="note">您未勾選「2009年前有勞保年資」，依規定僅能請領年金，不提供一次請領選項。</p>`;
-    }
   }
   html += `</div>`;
-  document.getElementById("laborOutput").innerHTML = html;
-  initTerms(document.getElementById("laborOutput"));
+  return html;
+}
+
+function runRetirementCalc() {
+  const p1 = readPerson("p1");
+  const r1 = calcPersonPension(p1);
+  const noSpouse = document.getElementById("p2None").checked;
+  let html = `<div class="compare-wrap cols-2">`;
+  html += personOutputHTML("本人", p1, r1);
+  if (!noSpouse) {
+    const p2 = readPerson("p2");
+    const r2 = calcPersonPension(p2);
+    html += personOutputHTML("配偶", p2, r2);
+  }
+  html += `</div>`;
+  document.getElementById("retireOutput").innerHTML = html;
+  initTerms(document.getElementById("retireOutput"));
+}
+
+/* ---- 過世情境模擬 ---- */
+function survivorTierAndCount(hasSpouse, children, parents, grandparents, grandchildren, siblings) {
+  if (hasSpouse || children > 0) return { tier: "配偶及子女", count: (hasSpouse ? 1 : 0) + children };
+  if (parents > 0) return { tier: "父母", count: parents };
+  if (grandparents > 0) return { tier: "祖父母", count: grandparents };
+  if (grandchildren > 0) return { tier: "受扶養孫子女", count: grandchildren };
+  if (siblings > 0) return { tier: "受扶養兄弟姊妹", count: siblings };
+  return { tier: "無符合資格之遺屬", count: 0 };
+}
+
+function survivorAddOnPct(count) {
+  return Math.min(0.5, Math.max(0, count - 1) * 0.25);
+}
+
+function calcSurvivorBenefit(deceased, r, deathAge, tierCount) {
+  const lc = MODULE_B_CONSTANTS.laborPension;
+  let laborSurvivor = 0, laborNote = "";
+  if (deceased.applyStatus === "lump") {
+    laborNote = "已一次請領勞保老年給付，依規定遺屬不得再請領勞保相關給付。";
+  } else if (deceased.applyStatus === "monthly" || deathAge >= deceased.claimAge) {
+    const base = deceased.applyStatus === "monthly" && deceased.actualAmount > 0 ? deceased.actualAmount : r.laborMonthly;
+    laborSurvivor = base * lc.survivorPensionRate;
+    laborNote = `月領中身故：以原月領金額 × ${lc.survivorPensionRate * 100}% 計算（基本比例，多位同順位遺屬之加計規定請洽勞保局確認）。`;
+  } else if (deceased.laborYears > 0 && deceased.avgWage > 0) {
+    const base = Math.max(laborFormulaB(deceased.avgWage, deceased.laborYears), 3000);
+    const addOn = survivorAddOnPct(tierCount);
+    laborSurvivor = base * (1 + addOn);
+    laborNote = `尚未請領即身故：以平均月投保薪資×年資×${lc.formulaBRatePercent}%（最低3,000元）為基礎，同一順位遺屬共${tierCount}人，加計${(addOn * 100).toFixed(0)}%（每多1人加發25%，最高50%）。`;
+  } else {
+    laborNote = "無勞保年資或未輸入投保薪資，無勞保遺屬給付。";
+  }
+
+  let nationalSurvivor = 0, nationalNote = "";
+  if (deceased.natYears > 0) {
+    if (deathAge >= MODULE_B_CONSTANTS.nationalPension.claimAge || deceased.applyStatus === "monthly") {
+      nationalSurvivor = r.nationalMonthly * lc.survivorPensionRate;
+      nationalNote = `以原國保月領金額 × ${lc.survivorPensionRate * 100}% 估算（比照勞保基本比例，確切規定請洽勞保局確認）。`;
+    } else {
+      const base = Math.max(nationalFormulaB(deceased.natYears), 3628);
+      const addOn = survivorAddOnPct(tierCount);
+      nationalSurvivor = base * (1 + addOn);
+      nationalNote = `尚未請領即身故：以月投保金額×年資×1.3%（最低約3,628元）為基礎，加計${(addOn * 100).toFixed(0)}%。`;
+    }
+  }
+  return { laborSurvivor, laborNote, nationalSurvivor, nationalNote, total: laborSurvivor + nationalSurvivor };
+}
+
+function runDeathScenario() {
+  const who = document.getElementById("deathWho").value;
+  const deathAge = Number(document.getElementById("deathAge").value || 0);
+  const children = Number(document.getElementById("deathChildren").value || 0);
+  const parents = Number(document.getElementById("deathParents").value || 0);
+  const grandparents = Number(document.getElementById("deathGrandparents").value || 0);
+  const grandchildren = Number(document.getElementById("deathGrandchildren").value || 0);
+  const siblings = Number(document.getElementById("deathSiblings").value || 0);
+  const noSpouse = document.getElementById("p2None").checked;
+
+  const deceasedPrefix = who === "p1" ? "p1" : "p2";
+  const survivorPrefix = who === "p1" ? "p2" : "p1";
+  const deceasedLabel = who === "p1" ? "本人" : "配偶";
+  const survivorLabel = who === "p1" ? "配偶" : "本人";
+
+  const deceased = readPerson(deceasedPrefix);
+  const rDeceased = calcPersonPension(deceased);
+  const hasSpouseAsSurvivor = !noSpouse;
+  const tier = survivorTierAndCount(hasSpouseAsSurvivor, children, parents, grandparents, grandchildren, siblings);
+
+  let html = `<div class="card"><h2>過世情境模擬結果：${deceasedLabel}於 ${deathAge} 歲過世</h2>`;
+  html += `<p class="note">適用遺屬順位：<b>${tier.tier}</b>（共 ${tier.count} 人，依配偶及子女 → 父母 → 祖父母 → 受扶養孫子女 → 受扶養兄弟姊妹之順序，前順位有人在，後順位即不得請領）。</p>`;
+
+  if (tier.count === 0) {
+    html += `<p class="note" style="color:var(--warn);">未輸入任何符合資格之遺屬，依規定將無人可請領遺屬給付（保費可能歸公保準備金，詳情請洽勞保局）。</p></div>`;
+    document.getElementById("deathOutput").innerHTML = html;
+    return;
+  }
+
+  const sb = calcSurvivorBenefit(deceased, rDeceased, deathAge, tier.count);
+  html += `
+    <h3>遺屬給付試算</h3>
+    <p class="note">勞保部分：${sb.laborNote}</p>
+    ${sb.laborSurvivor > 0 ? `<div class="formula">勞保遺屬年金 ≈ ${Math.round(sb.laborSurvivor).toLocaleString()} 元/月</div>` : ""}
+    <p class="note">國保部分：${sb.nationalNote || "無國保年資，無國保遺屬給付。"}</p>
+    ${sb.nationalSurvivor > 0 ? `<div class="formula">國保遺屬年金 ≈ ${Math.round(sb.nationalSurvivor).toLocaleString()} 元/月</div>` : ""}
+    <p class="note"><b>遺屬給付合計約 ${Math.round(sb.total).toLocaleString()} 元/月</b></p>
+  `;
+
+  // 擇一規則：若配偶健在且配偶自己也有老年年金資格
+  if (hasSpouseAsSurvivor && tier.tier === "配偶及子女") {
+    const survivor = readPerson(survivorPrefix);
+    const rSurvivor = calcPersonPension(survivor);
+    if (rSurvivor.total > 0) {
+      const better = rSurvivor.total >= sb.total ? "own" : "survivor";
+      html += `
+        <h3>擇一規則：配偶不得同時領自己的老年年金與遺屬年金</h3>
+        <p class="note">配偶自己的老年年金（含國保／農保）約 ${Math.round(rSurvivor.total).toLocaleString()} 元/月；遺屬年金合計約 ${Math.round(sb.total).toLocaleString()} 元/月。</p>
+        <p class="note"><b>建議：${better === "own" ? "繼續領自己的老年年金" : "改領遺屬年金"}</b>較有利，差額約 ${Math.abs(Math.round(rSurvivor.total - sb.total)).toLocaleString()} 元/月。</p>
+      `;
+    }
+  }
+
+  html += `<p class="note" style="color:var(--warn);">⚠️ 本模擬為簡化試算：遺屬年金之同順位加計、國保與勞保遺屬給付是否可併領或需擇一等細節規定，實務上仍有個案差異，正式申請前請務必洽勞保局確認。</p>`;
+  html += `</div>`;
+  document.getElementById("deathOutput").innerHTML = html;
+  initTerms(document.getElementById("deathOutput"));
 }
 
 /* ===================== 初始化 ===================== */
@@ -947,6 +1170,11 @@ document.addEventListener('DOMContentLoaded', function () {
   initTerms(document);
   renderPropertyList();
   document.getElementById("disposalDate").value = todayYM();
+
+  document.getElementById("p1Fields").innerHTML = personFieldsHTML("p1");
+  document.getElementById("p2Fields").innerHTML = personFieldsHTML("p2");
+  initTerms(document.getElementById("p1Fields"));
+  initTerms(document.getElementById("p2Fields"));
 });
 </script>
 
