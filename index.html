@@ -258,9 +258,68 @@
 
   <section id="moduleA" class="module active" aria-labelledby="tabA">
     <h1>模組 A：房產處分稅務決策</h1>
+
     <div class="card">
-      <p class="note">此模組尚在建置中，接下來會依規格書逐步加入房產清單輸入、稅務判定邏輯與比較卡片輸出。</p>
+      <h2>① 房產清單</h2>
+      <p class="note">請輸入名下房產資料，可新增多筆。</p>
+      <div id="propertyList"></div>
+      <button type="button" class="secondary" onclick="addProperty()">＋ 新增一筆房產</button>
     </div>
+
+    <div class="card">
+      <h2>② 全域設定</h2>
+      <div class="checkbox-row">
+        <input type="checkbox" id="onceUsedCheck" onchange="globalSettings.onceUsed=this.checked">
+        <label for="onceUsedCheck">土地增值稅
+          <span class="term" data-def="土地增值稅自用住宅優惠稅率10%，終身限用一次，條件較寬（設籍、面積限制、出售前1年未出租營業）。">一生一次</span>
+          優惠已使用過</label>
+      </div>
+      <div class="checkbox-row">
+        <input type="checkbox" id="oneHouseCheck" onchange="globalSettings.oneHouseAssessed=this.checked">
+        <label for="oneHouseCheck">自評符合
+          <span class="term" data-def="一生一次用過後仍可重複使用的自用稅率，條件較嚴：本人或配偶／未成年子女設籍並持有該屋連續滿6年、出售前5年內無出租或營業、出售時名下無該屋以外之房屋。">一生一屋</span>
+          條件（設籍持有滿6年、前5年無出租營業、名下無其他自用房屋）</label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>③ 處分模擬設定</h2>
+      <label for="targetPropertySelect">指定欲處分的房產</label>
+      <select id="targetPropertySelect"></select>
+
+      <label for="disposalDate">預計處分年月（用於計算持有期間，預設為今日）</label>
+      <input type="month" id="disposalDate">
+
+      <label for="leaningSelect">您目前初步傾向的處分方式（僅作標示，下方仍會列出三種方案完整比較）</label>
+      <select id="leaningSelect">
+        <option value="sell">出售</option>
+        <option value="gift">贈與子女</option>
+        <option value="inherit">留待繼承</option>
+      </select>
+
+      <h3 style="margin-top:1.5rem;">子女未來處分模擬（用於「贈與子女」「留待繼承」兩張卡片的第二階段）</h3>
+      <div class="card-grid cols-3">
+        <div>
+          <label for="childHoldYears">子女取得後預計持有年數</label>
+          <input type="number" id="childHoldYears" min="0" value="6">
+        </div>
+        <div class="checkbox-row" style="margin-top:2.1rem;">
+          <input type="checkbox" id="childSelfUseCheck" checked>
+          <label for="childSelfUseCheck">子女預計設籍自住並符合自用優惠</label>
+        </div>
+        <div>
+          <label for="childAction">子女屆時預計</label>
+          <select id="childAction">
+            <option value="sell">出售</option>
+            <option value="keep">繼續持有</option>
+          </select>
+        </div>
+      </div>
+
+      <button type="button" onclick="runComparison()">產生三方案比較</button>
+    </div>
+
+    <div id="comparisonOutput"></div>
   </section>
 
   <section id="moduleB" class="module" aria-labelledby="tabB">
@@ -337,10 +396,37 @@ function toggleCollapse(bodyId, triggerEl) {
 }
 
 /* ===================== 模組 A／B 常數（法規基準日：2026 年 7 月）=====================
-   下一步會依查證結果填入實際數字與計算函式，此處先保留結構。 */
+   數字已於 2026-07-05 以網路搜尋查證（財政部及各稅務入口網資訊），如法規異動請更新此處。 */
 const MODULE_A_CONSTANTS = {
   asOf: "2026-07",
-  // 房地合一 2.0、土增稅、贈與稅、遺產稅、契稅相關常數，待查證後填入
+  newRegimeCutoff: "2016-01", // 房地合一2.0新舊制分界：民國105年1月1日
+  houseLandUnified: {
+    // 房地合一稅 2.0：一般稅率依持有期間
+    rateBrackets: [
+      { maxYears: 2, rate: 0.45, label: "45%（持有2年以內）" },
+      { maxYears: 5, rate: 0.35, label: "35%（逾2年～5年）" },
+      { maxYears: 10, rate: 0.20, label: "20%（逾5年～10年）" },
+      { maxYears: Infinity, rate: 0.15, label: "15%（逾10年）" },
+    ],
+    selfUseRate: 0.10,
+    selfUseExemption: 4000000, // 課稅所得400萬以內免稅，超過部分課10%
+    selfUseRequiredYears: 6,
+  },
+  landIncrement: {
+    generalRateLabel: "20%／30%／40%（依土地漲價倍數三級累進）",
+    selfUseRate: 0.10,
+  },
+  deedTax: { buy: 0.06, gift: 0.06, exchange: 0.02, partition: 0.02, possession: 0.06, dian: 0.04 },
+  giftTax: {
+    annualExemptionPerDonor: 2440000,
+    marriageExtraExemption: 1000000,
+    bracketsLabel: "淨額2,811萬以下10%；2,811萬～5,621萬15%（累進差額140.55萬）；超過5,621萬20%（累進差額421.6萬）",
+  },
+  estateTax: {
+    exemption: 13330000,
+    spouseDeduction: 5530000,
+    bracketsLabel: "遺產淨額5,621萬以下10%；5,621萬～1億1,242萬15%；超過1億1,242萬20%",
+  },
 };
 
 const MODULE_B_CONSTANTS = {
@@ -348,9 +434,333 @@ const MODULE_B_CONSTANTS = {
   // 勞保、國保、農保／老農津貼、平均餘命相關常數，待查證後填入
 };
 
+/* ===================== 模組 A：資料模型 ===================== */
+let propertyIdSeq = 1;
+const properties = [
+  {
+    id: propertyIdSeq++,
+    label: "範例：老家透天厝",
+    assetType: "both", // land | house | both
+    acquireDate: "2010-06",
+    acquireMethod: "buy", // buy | gift | inherit
+    priorOwnerAcquireDate: "",
+    priorOwnerAcquireMethod: "buy",
+    selfUse: { registered: true, years: 10 },
+    soleProperty: false,
+  },
+];
+const globalSettings = { onceUsed: false, oneHouseAssessed: false };
+
+function todayYM() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+}
+
+function addProperty() {
+  properties.push({
+    id: propertyIdSeq++,
+    label: "新房產 " + propertyIdSeq,
+    assetType: "both",
+    acquireDate: todayYM(),
+    acquireMethod: "buy",
+    priorOwnerAcquireDate: "",
+    priorOwnerAcquireMethod: "buy",
+    selfUse: { registered: false, years: 0 },
+    soleProperty: false,
+  });
+  renderPropertyList();
+}
+
+function removeProperty(id) {
+  const idx = properties.findIndex((p) => p.id === id);
+  if (idx >= 0) properties.splice(idx, 1);
+  renderPropertyList();
+}
+
+function propertyCardHTML(p) {
+  const showPrior = p.acquireMethod === "gift" || p.acquireMethod === "inherit";
+  return `
+  <div class="card" style="background:var(--bg-card-2);" data-pid="${p.id}">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <input type="text" data-field="label" value="${p.label}" style="font-weight:700; font-size:1.1rem; max-width:70%;">
+      <button type="button" class="secondary" onclick="removeProperty(${p.id})">刪除</button>
+    </div>
+    <div class="card-grid cols-3">
+      <div>
+        <label>資產類型</label>
+        <select data-field="assetType">
+          <option value="land" ${p.assetType === "land" ? "selected" : ""}>純土地</option>
+          <option value="house" ${p.assetType === "house" ? "selected" : ""}>純房屋</option>
+          <option value="both" ${p.assetType === "both" ? "selected" : ""}>房地一體</option>
+        </select>
+      </div>
+      <div>
+        <label>取得日期（年月）</label>
+        <input type="month" data-field="acquireDate" value="${p.acquireDate}">
+      </div>
+      <div>
+        <label>取得方式</label>
+        <select data-field="acquireMethod">
+          <option value="buy" ${p.acquireMethod === "buy" ? "selected" : ""}>買賣</option>
+          <option value="gift" ${p.acquireMethod === "gift" ? "selected" : ""}>贈與</option>
+          <option value="inherit" ${p.acquireMethod === "inherit" ? "selected" : ""}>繼承</option>
+        </select>
+      </div>
+    </div>
+    <div class="card-grid cols-2" style="${showPrior ? "" : "display:none;"}">
+      <div>
+        <label>原所有人（被繼承人／贈與人）取得日期</label>
+        <input type="month" data-field="priorOwnerAcquireDate" value="${p.priorOwnerAcquireDate}">
+      </div>
+      <div>
+        <label>原所有人取得方式</label>
+        <select data-field="priorOwnerAcquireMethod">
+          <option value="buy" ${p.priorOwnerAcquireMethod === "buy" ? "selected" : ""}>買賣</option>
+          <option value="gift" ${p.priorOwnerAcquireMethod === "gift" ? "selected" : ""}>贈與</option>
+          <option value="inherit" ${p.priorOwnerAcquireMethod === "inherit" ? "selected" : ""}>繼承</option>
+        </select>
+      </div>
+    </div>
+    <div class="card-grid cols-3">
+      <div class="checkbox-row" style="margin-top:1.6rem;">
+        <input type="checkbox" data-field="selfUseRegistered" ${p.selfUse.registered ? "checked" : ""}>
+        <label>本人／配偶／未成年子女設籍並實際居住</label>
+      </div>
+      <div>
+        <label>居住年數</label>
+        <input type="number" min="0" data-field="selfUseYears" value="${p.selfUse.years}">
+      </div>
+      <div class="checkbox-row" style="margin-top:1.6rem;">
+        <input type="checkbox" data-field="soleProperty" ${p.soleProperty ? "checked" : ""}>
+        <label>是否為名下唯一房產</label>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderPropertyList() {
+  const container = document.getElementById("propertyList");
+  container.innerHTML = properties.map(propertyCardHTML).join("");
+  updateTargetSelect();
+}
+
+function updateTargetSelect() {
+  const sel = document.getElementById("targetPropertySelect");
+  const prev = sel.value;
+  sel.innerHTML = properties.map((p) => `<option value="${p.id}">${p.label}</option>`).join("");
+  if (properties.some((p) => String(p.id) === prev)) sel.value = prev;
+}
+
+document.addEventListener("input", function (e) {
+  const el = e.target.closest("[data-pid] [data-field]") || (e.target.matches("[data-field]") ? e.target : null);
+  if (!el || !el.closest("[data-pid]")) return;
+  handlePropertyFieldChange(e.target);
+});
+document.addEventListener("change", function (e) {
+  if (!e.target.matches("[data-field]") || !e.target.closest("[data-pid]")) return;
+  handlePropertyFieldChange(e.target, true);
+});
+
+function handlePropertyFieldChange(el, isChangeEvent) {
+  const card = el.closest("[data-pid]");
+  const pid = Number(card.dataset.pid);
+  const p = properties.find((x) => x.id === pid);
+  if (!p) return;
+  const field = el.dataset.field;
+  switch (field) {
+    case "label": p.label = el.value; updateTargetSelect(); break;
+    case "assetType": p.assetType = el.value; break;
+    case "acquireDate": p.acquireDate = el.value; break;
+    case "acquireMethod":
+      p.acquireMethod = el.value;
+      if (isChangeEvent) renderPropertyList();
+      break;
+    case "priorOwnerAcquireDate": p.priorOwnerAcquireDate = el.value; break;
+    case "priorOwnerAcquireMethod": p.priorOwnerAcquireMethod = el.value; break;
+    case "selfUseRegistered": p.selfUse.registered = el.checked; break;
+    case "selfUseYears": p.selfUse.years = Number(el.value || 0); break;
+    case "soleProperty": p.soleProperty = el.checked; break;
+  }
+}
+
+/* ===================== 模組 A：計算邏輯（獨立函式，未來可擴充） ===================== */
+function ymToMonths(ym) {
+  if (!ym) return null;
+  const [y, m] = ym.split("-").map(Number);
+  return y * 12 + (m - 1);
+}
+
+function holdYearsBetween(fromYM, toYM) {
+  const a = ymToMonths(fromYM), b = ymToMonths(toYM);
+  if (a === null || b === null) return 0;
+  return Math.max(0, (b - a) / 12);
+}
+
+function isOldRegime(ym) {
+  const m = ymToMonths(ym);
+  const cutoff = ymToMonths(MODULE_A_CONSTANTS.newRegimeCutoff);
+  return m !== null && m < cutoff;
+}
+
+function regimeInfo(p) {
+  // 依規格書：繼承或受贈取得時，原所有人（被繼承人／贈與人）的取得日期會影響新舊制與持有期間合併判定。
+  if ((p.acquireMethod === "inherit" || p.acquireMethod === "gift") && p.priorOwnerAcquireDate) {
+    return { old: isOldRegime(p.priorOwnerAcquireDate), effectiveDate: p.priorOwnerAcquireDate, merged: true, method: p.acquireMethod };
+  }
+  return { old: isOldRegime(p.acquireDate), effectiveDate: p.acquireDate, merged: false, method: p.acquireMethod };
+}
+
+function houseLandRateInfo(holdYrs, selfUseEligible) {
+  if (selfUseEligible) {
+    return { label: `自住優惠：課稅所得400萬以內免稅，超過部分課10%`, numeric: 0.10 };
+  }
+  const b = MODULE_A_CONSTANTS.houseLandUnified.rateBrackets.find((b) => holdYrs <= b.maxYears);
+  return { label: b.label, numeric: b.rate };
+}
+
+function landIncRateInfo(registered) {
+  const c = MODULE_A_CONSTANTS.landIncrement;
+  if (!registered) return { label: c.generalRateLabel, type: "一般" };
+  if (!globalSettings.onceUsed) return { label: "10%（一生一次自用優惠）", type: "一生一次" };
+  if (globalSettings.oneHouseAssessed) return { label: "10%（一生一屋自用優惠）", type: "一生一屋" };
+  return { label: c.generalRateLabel + "（一生一次已用，且未符合一生一屋條件）", type: "一般" };
+}
+
+function selfUseEligibleHLU(p) {
+  return p.selfUse.registered && p.selfUse.years >= MODULE_A_CONSTANTS.houseLandUnified.selfUseRequiredYears;
+}
+
+function buildStage1(p, disposalDate) {
+  const hasLand = p.assetType !== "house";
+  const hasHouse = p.assetType !== "land";
+  const reg = regimeInfo(p);
+  const holdYrs = holdYearsBetween(reg.effectiveDate, disposalDate);
+  const items = { sell: [], gift: [], inherit: [] };
+
+  // ---- 出售 ----
+  if (reg.old) {
+    if (hasHouse) items.sell.push(`<div class="formula">財產交易所得稅（房屋部分）＝ 財產交易所得 × 綜合所得稅適用稅率（併入綜合所得總額申報，舊制無房地合一）</div>`);
+    if (hasLand && !hasHouse) items.sell.push(`<p class="note">舊制下純土地移轉利得不課徵所得稅，僅課徵土地增值稅。</p>`);
+  } else {
+    const hlu = houseLandRateInfo(holdYrs, selfUseEligibleHLU(p));
+    items.sell.push(`<div class="formula">房地合一所得稅 ＝ （成交價 − 原始取得成本 − 取得／改良／移轉費用 − 土地漲價總數額）× ${hlu.label}</div>`);
+  }
+  if (hasLand) {
+    const li = landIncRateInfo(p.selfUse.registered);
+    items.sell.push(`<div class="formula">土地增值稅 ＝ 土地漲價總數額 × ${li.label}</div>`);
+  }
+  if (hasHouse) items.sell.push(`<p class="note">契稅由買方負擔，非本人稅負（買賣契稅稅率6%）。</p>`);
+
+  // ---- 贈與子女 ----
+  const g = MODULE_A_CONSTANTS.giftTax;
+  items.gift.push(`<div class="formula">贈與稅（本人負擔）＝ （贈與財產價值 − 每年免稅額${(g.annualExemptionPerDonor/10000)}萬 − 婚嫁加碼${(g.marriageExtraExemption/10000)}萬如適用）× 級距稅率<br><span class="note">${g.bracketsLabel}</span></div>`);
+  if (hasHouse) items.gift.push(`<div class="formula">契稅（由子女負擔）＝ 房屋契價 × 6%（土地部分免徵契稅）</div>`);
+  if (hasLand) {
+    const li = landIncRateInfo(p.selfUse.registered);
+    items.gift.push(`<div class="formula">土地增值稅（由子女負擔）＝ 土地漲價總數額 × ${li.label}</div>`);
+  }
+  items.gift.push(`<p class="note" style="color:var(--warn);">⚠️ 成本認定警示：子女未來出售時的取得成本，以「受贈時房屋評定現值＋公告土地現值（依物價指數調整）」認定，通常明顯低於市價，會墊高子女未來出售的獲利與稅負。</p>`);
+
+  // ---- 留待繼承 ----
+  const e = MODULE_A_CONSTANTS.estateTax;
+  items.inherit.push(`<div class="formula">遺產稅（由遺產支付）＝ （遺產總額 − 不計入遺產項目 − 免稅額${(e.exemption/10000)}萬 − 各項扣除額如配偶扣除額${(e.spouseDeduction/10000)}萬、喪葬費、直系血親卑親屬扣除額等）× 級距稅率<br><span class="note">${e.bracketsLabel}</span></div>`);
+  items.inherit.push(`<p class="note">繼承移轉不課徵土地增值稅，且前次移轉現值重新起算（對子女未來處分較有利）；亦不課徵契稅。</p>`);
+
+  return { items, holdYrs, oldRegime: reg.old, merged: reg.merged, mergedMethod: reg.method };
+}
+
+function buildStage2(p, disposalDate, childHoldYears, childSelfUse, childAction, path) {
+  if (path === "sell") {
+    return `<p class="note">房產已出售移轉予第三人，不涉及子女未來處分模擬。</p>`;
+  }
+  if (childAction === "keep") {
+    return `<p class="note">依模擬設定，子女屆時暫不出售、繼續持有，尚未發生後續處分稅負。</p>`;
+  }
+  const hasLand = p.assetType !== "house";
+  const hlu = houseLandRateInfo(childHoldYears, childSelfUse);
+  const costNote = path === "gift"
+    ? "取得成本以受贈時評定現值認定（通常偏低，見上方警示）"
+    : "取得成本以繼承時評定現值認定，前次移轉現值重新起算（較貼近繼承當時價值）";
+  let html = `<div class="formula">房地合一所得稅（子女出售時）＝ （出售價 − 取得成本 − 費用 − 已納土地增值稅部分）× ${hlu.label}<br><span class="note">${costNote}</span></div>`;
+  if (hasLand) {
+    const li = landIncRateInfo(childSelfUse);
+    html += `<div class="formula">土地增值稅（子女出售時）＝ 土地漲價總數額 × ${li.label}<br><span class="note">本工具假設子女尚未使用過一生一次優惠，實際請依子女個人使用紀錄確認。</span></div>`;
+  }
+  return html;
+}
+
+function runComparison() {
+  const pid = Number(document.getElementById("targetPropertySelect").value);
+  const p = properties.find((x) => x.id === pid);
+  if (!p) { alert("請先新增並選擇要處分的房產"); return; }
+
+  const disposalDate = document.getElementById("disposalDate").value || todayYM();
+  const leaning = document.getElementById("leaningSelect").value;
+  const childHoldYears = Number(document.getElementById("childHoldYears").value || 0);
+  const childSelfUse = document.getElementById("childSelfUseCheck").checked;
+  const childAction = document.getElementById("childAction").value;
+
+  const { items, holdYrs, oldRegime, merged, mergedMethod } = buildStage1(p, disposalDate);
+  const mergeNote = merged
+    ? `<p class="note">本次持有期間與新舊制判定，已依原所有人（${mergedMethod === "inherit" ? "被繼承人" : "贈與人"}）取得日期合併計算。${mergedMethod === "gift" ? "提醒：生前贈與是否可與贈與人持有期間合併計算，實務上仍有個案認定差異（例如配偶間贈與較無爭議，一般親屬間贈與建議洽詢地政士／國稅局確認），本工具依規格採合併計算之簡化假設。" : ""}</p>`
+    : "";
+
+  const cards = [
+    {
+      key: "sell", title: "出售", stage1: items.sell,
+      stage2: buildStage2(p, disposalDate, childHoldYears, childSelfUse, childAction, "sell"),
+      risk: "買賣成交價、成本與費用需保留憑證；若近期已使用過自住相關優惠，注意優惠僅能於符合條件時使用。",
+      leanBadge: "如需資金靈活性或無意將房產留給子女可考慮",
+    },
+    {
+      key: "gift", title: "贈與子女", stage1: items.gift,
+      stage2: buildStage2(p, disposalDate, childHoldYears, childSelfUse, childAction, "gift"),
+      risk: "若日後子女短期內轉售，因取得成本被壓低，實際稅負將明顯高於留待繼承之情形；以買賣名義移轉給子女需能證明價金實際支付，否則可能被視同贈與。",
+      leanBadge: "如需及早規劃移轉、分年運用每年244萬免稅額可考慮",
+    },
+    {
+      key: "inherit", title: "留待繼承", stage1: items.inherit,
+      stage2: buildStage2(p, disposalDate, childHoldYears, childSelfUse, childAction, "inherit"),
+      risk: "遺產稅依全部遺產總額計算，家族資產龐大時邊際稅率可能較高；繼承時間不可控，如有迫切資金需求應一併考量；法定應繼分與遺囑安排建議諮詢律師。",
+      leanBadge: "一般情況下較有利路徑（現值重新起算、不課土地增值稅與契稅）",
+      recommended: true,
+    },
+  ];
+
+  const html = `
+    <div class="card">
+      <h2>比較結果：${p.label}</h2>
+      <p class="note">
+        新舊制判定：${oldRegime ? "舊制（2016年以前取得，或依繼承合併計算後仍為舊制）" : "房地合一稅2.0新制"}；
+        以 ${disposalDate} 計算持有期間約 ${holdYrs.toFixed(1)} 年。
+      </p>
+      ${mergeNote}
+    </div>
+    <div class="compare-wrap cols-3">
+      ${cards.map((c) => `
+        <div class="compare-card ${c.recommended ? "recommended" : ""}">
+          <span class="badge ${c.recommended ? "" : "warn"}">${c.recommended ? "推薦" : (c.key === leaning ? "您目前傾向" : "參考方案")}</span>
+          <h3>${c.title}</h3>
+          <p class="note">${c.leanBadge}</p>
+          <h4>第一階段：本次移轉</h4>
+          ${c.stage1.join("")}
+          <h4>第二階段：子女未來處分</h4>
+          ${c.stage2}
+          <h4>風險與例外提醒</h4>
+          <p class="note">${c.risk}</p>
+        </div>
+      `).join("")}
+    </div>
+  `;
+  document.getElementById("comparisonOutput").innerHTML = html;
+  initTerms(document.getElementById("comparisonOutput"));
+}
+
 /* ===================== 初始化 ===================== */
 document.addEventListener('DOMContentLoaded', function () {
   initTerms(document);
+  renderPropertyList();
+  document.getElementById("disposalDate").value = todayYM();
 });
 </script>
 
