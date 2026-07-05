@@ -17,7 +17,7 @@
     --good: #6fcf97;
     --warn: #f2c94c;
     --bad: #eb5757;
-    --font-base: 18px;
+    --font-base: 14px;
   }
 
   * { box-sizing: border-box; }
@@ -909,38 +909,50 @@ function personFieldsHTML(prefix) {
   return `
     <div class="card-grid cols-3">
       <div><label for="${prefix}CurrentAge">現在年齡</label><input type="number" id="${prefix}CurrentAge" min="0" value="55"></div>
-      <div><label for="${prefix}ClaimAge">預計（或已）請領年齡</label><input type="number" id="${prefix}ClaimAge" min="55" max="70" value="65"></div>
-      <div><label for="${prefix}ApplyStatus">已申請狀態</label>
-        <select id="${prefix}ApplyStatus" onchange="toggleActualAmount('${prefix}')">
-          <option value="notApplied">未申請</option>
-          <option value="monthly">已月領中</option>
-          <option value="lump">已一次領完（僅勞保）</option>
-        </select>
-      </div>
-    </div>
-    <div class="card-grid cols-3">
-      <div><label for="${prefix}LaborYears">勞保年資（年）</label><input type="number" id="${prefix}LaborYears" min="0" step="0.5" value="0"></div>
-      <div><label for="${prefix}AvgWage">平均月投保薪資（留空僅顯示公式）</label><input type="number" id="${prefix}AvgWage" min="0" step="1" placeholder="例如 45800"></div>
+      <div><label for="${prefix}ClaimAge">勞保預計（或已）請領年齡</label><input type="number" id="${prefix}ClaimAge" min="55" max="70" value="65"></div>
       <div class="checkbox-row" style="margin-top:2.1rem;"><input type="checkbox" id="${prefix}Pre2009"><label for="${prefix}Pre2009">2009年前已有勞保年資（可選一次領）</label></div>
     </div>
     <div class="card-grid cols-3">
+      <div><label for="${prefix}LaborYears">勞保年資（年）</label><input type="number" id="${prefix}LaborYears" min="0" step="0.5" value="0"></div>
+      <div><label for="${prefix}AvgWage">平均月投保薪資（可不填留空）</label><input type="number" id="${prefix}AvgWage" min="0" step="1" placeholder="例如 45800"></div>
+      <div>
+        <label for="${prefix}LaborApplyStatus">勞保請領狀態</label>
+        <select id="${prefix}LaborApplyStatus" onchange="toggleActualAmount('${prefix}','Labor')">
+          <option value="notApplied">未請領</option>
+          <option value="monthly">已月領中</option>
+          <option value="lump">已一次領完</option>
+        </select>
+      </div>
+    </div>
+    <div id="${prefix}LaborActualWrap" style="display:none;">
+      <label for="${prefix}LaborActual">目前每月實際領取之勞保年金金額</label>
+      <input type="number" id="${prefix}LaborActual" min="0" step="1" placeholder="例如 20000">
+    </div>
+    <div class="card-grid cols-3">
       <div><label for="${prefix}NatYears">國保年資（年）</label><input type="number" id="${prefix}NatYears" min="0" step="0.5" value="0"></div>
+      <div>
+        <label for="${prefix}NatApplyStatus">國保請領狀態</label>
+        <select id="${prefix}NatApplyStatus" onchange="toggleActualAmount('${prefix}','Nat')">
+          <option value="notApplied">未請領</option>
+          <option value="monthly">已月領中</option>
+        </select>
+      </div>
       <div class="checkbox-row" style="margin-top:2.1rem;"><input type="checkbox" id="${prefix}HasFarmer" onchange="toggleFarmer('${prefix}')"><label for="${prefix}HasFarmer">有農保身分</label></div>
-      <div id="${prefix}FarmerYearsWrap" style="display:none;"><label for="${prefix}FarmerYears">農保年資（年）</label><input type="number" id="${prefix}FarmerYears" min="0" step="0.5" value="0"></div>
     </div>
-    <div id="${prefix}ActualAmountWrap" style="display:none;">
-      <label for="${prefix}ActualAmount">目前每月實際領取總額（勞保＋國保合計）</label>
-      <input type="number" id="${prefix}ActualAmount" min="0" step="1" placeholder="例如 25000">
+    <div id="${prefix}NatActualWrap" style="display:none;">
+      <label for="${prefix}NatActual">目前每月實際領取之國保年金金額</label>
+      <input type="number" id="${prefix}NatActual" min="0" step="1" placeholder="例如 5000">
     </div>
+    <div id="${prefix}FarmerYearsWrap" style="display:none;"><label for="${prefix}FarmerYears">農保年資（年）</label><input type="number" id="${prefix}FarmerYears" min="0" step="0.5" value="0"></div>
   `;
 }
 function toggleFarmer(prefix) {
   const on = document.getElementById(prefix + "HasFarmer").checked;
   document.getElementById(prefix + "FarmerYearsWrap").style.display = on ? "" : "none";
 }
-function toggleActualAmount(prefix) {
-  const status = document.getElementById(prefix + "ApplyStatus").value;
-  document.getElementById(prefix + "ActualAmountWrap").style.display = status === "monthly" ? "" : "none";
+function toggleActualAmount(prefix, system) {
+  const status = document.getElementById(prefix + system + "ApplyStatus").value;
+  document.getElementById(prefix + system + "ActualWrap").style.display = status === "monthly" ? "" : "none";
 }
 function toggleSpouse() {
   const none = document.getElementById("p2None").checked;
@@ -955,14 +967,16 @@ function readPerson(prefix) {
   return {
     currentAge: Number(g("CurrentAge").value || 0),
     claimAge: Number(g("ClaimAge").value || 65),
-    applyStatus: g("ApplyStatus").value,
+    laborApplyStatus: g("LaborApplyStatus").value,
+    laborActual: Number(g("LaborActual").value || 0),
     laborYears: Number(g("LaborYears").value || 0),
     avgWage: avgWageRaw === "" ? 0 : Number(avgWageRaw),
     pre2009: g("Pre2009").checked,
+    natApplyStatus: g("NatApplyStatus").value,
+    natActual: Number(g("NatActual").value || 0),
     natYears: Number(g("NatYears").value || 0),
     hasFarmer: g("HasFarmer").checked,
     farmerYears: Number(g("FarmerYears").value || 0),
-    actualAmount: Number(g("ActualAmount").value || 0),
   };
 }
 
@@ -1076,31 +1090,32 @@ function survivorAddOnPct(count) {
 function calcSurvivorBenefit(deceased, r, deathAge, tierCount) {
   const lc = MODULE_B_CONSTANTS.laborPension;
   let laborSurvivor = 0, laborNote = "";
-  if (deceased.applyStatus === "lump") {
+  if (deceased.laborApplyStatus === "lump") {
     laborNote = "已一次請領勞保老年給付，依規定遺屬不得再請領勞保相關給付。";
-  } else if (deceased.applyStatus === "monthly" || deathAge >= deceased.claimAge) {
-    const base = deceased.applyStatus === "monthly" && deceased.actualAmount > 0 ? deceased.actualAmount : r.laborMonthly;
+  } else if (deceased.laborApplyStatus === "monthly") {
+    const base = deceased.laborActual > 0 ? deceased.laborActual : r.laborMonthly;
     laborSurvivor = base * lc.survivorPensionRate;
-    laborNote = `月領中身故：以原月領金額 × ${lc.survivorPensionRate * 100}% 計算（基本比例，多位同順位遺屬之加計規定請洽勞保局確認）。`;
+    laborNote = `勞保已月領中身故：以原月領金額 × ${lc.survivorPensionRate * 100}% 計算（基本比例，多位同順位遺屬之加計規定請洽勞保局確認）。`;
   } else if (deceased.laborYears > 0 && deceased.avgWage > 0) {
     const base = Math.max(laborFormulaB(deceased.avgWage, deceased.laborYears), 3000);
     const addOn = survivorAddOnPct(tierCount);
     laborSurvivor = base * (1 + addOn);
-    laborNote = `尚未請領即身故：以平均月投保薪資×年資×${lc.formulaBRatePercent}%（最低3,000元）為基礎，同一順位遺屬共${tierCount}人，加計${(addOn * 100).toFixed(0)}%（每多1人加發25%，最高50%）。`;
+    laborNote = `勞保尚未請領即身故：以平均月投保薪資×年資×${lc.formulaBRatePercent}%（最低3,000元）為基礎，同一順位遺屬共${tierCount}人，加計${(addOn * 100).toFixed(0)}%（每多1人加發25%，最高50%）。`;
   } else {
     laborNote = "無勞保年資或未輸入投保薪資，無勞保遺屬給付。";
   }
 
   let nationalSurvivor = 0, nationalNote = "";
   if (deceased.natYears > 0) {
-    if (deathAge >= MODULE_B_CONSTANTS.nationalPension.claimAge || deceased.applyStatus === "monthly") {
-      nationalSurvivor = r.nationalMonthly * lc.survivorPensionRate;
-      nationalNote = `以原國保月領金額 × ${lc.survivorPensionRate * 100}% 估算（比照勞保基本比例，確切規定請洽勞保局確認）。`;
+    if (deceased.natApplyStatus === "monthly") {
+      const base = deceased.natActual > 0 ? deceased.natActual : r.nationalMonthly;
+      nationalSurvivor = base * lc.survivorPensionRate;
+      nationalNote = `國保已月領中身故：以原月領金額 × ${lc.survivorPensionRate * 100}% 估算（比照勞保基本比例，確切規定請洽勞保局確認）。`;
     } else {
       const base = Math.max(nationalFormulaB(deceased.natYears), 3628);
       const addOn = survivorAddOnPct(tierCount);
       nationalSurvivor = base * (1 + addOn);
-      nationalNote = `尚未請領即身故：以月投保金額×年資×1.3%（最低約3,628元）為基礎，加計${(addOn * 100).toFixed(0)}%。`;
+      nationalNote = `國保尚未請領即身故：以月投保金額×年資×1.3%（最低約3,628元）為基礎，加計${(addOn * 100).toFixed(0)}%。`;
     }
   }
   return { laborSurvivor, laborNote, nationalSurvivor, nationalNote, total: laborSurvivor + nationalSurvivor };
