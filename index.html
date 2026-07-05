@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>家庭資產與退休決策參考工具</title>
+<style>
+  :root {
+    --bg: #14171c;
+    --bg-card: #1e232b;
+    --bg-card-2: #262c36;
+    --text: #f0f2f5;
+    --text-dim: #b7bec9;
+    --accent: #4fb0ff;
+    --accent-2: #ffb454;
+    --border: #333b47;
+    --good: #6fcf97;
+    --warn: #f2c94c;
+    --bad: #eb5757;
+    --font-base: 18px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { font-size: var(--font-base); }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;
+    line-height: 1.6;
+    padding-bottom: 6rem; /* leave room for footer */
+  }
+
+  h1, h2, h3 { line-height: 1.35; }
+  h1 { font-size: 1.8rem; }
+  h2 { font-size: 1.5rem; }
+  h3 { font-size: 1.25rem; }
+
+  /* ---------- Tabs ---------- */
+  .tabbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .tab-btn {
+    flex: 1;
+    font-size: 1.15rem;
+    font-weight: 700;
+    padding: 1rem 0.5rem;
+    border-radius: 0.75rem;
+    border: 2px solid var(--border);
+    background: var(--bg-card);
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .tab-btn:hover { border-color: var(--accent); color: var(--text); }
+  .tab-btn[aria-selected="true"] {
+    background: var(--accent);
+    color: #06202f;
+    border-color: var(--accent);
+  }
+
+  main { max-width: 900px; margin: 0 auto; padding: 1rem; }
+
+  .module { display: none; }
+  .module.active { display: block; }
+
+  .intro-banner {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-left: 6px solid var(--accent);
+    border-radius: 0.5rem;
+    padding: 1rem 1.25rem;
+    margin-bottom: 1.5rem;
+    color: var(--text-dim);
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    padding: 1.25rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .card-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  @media (min-width: 720px) {
+    .card-grid.cols-2 { grid-template-columns: 1fr 1fr; }
+    .card-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+  }
+
+  label { display: block; margin: 0.75rem 0 0.3rem; font-weight: 600; }
+  input[type="text"], input[type="number"], select {
+    width: 100%;
+    font-size: 1rem;
+    padding: 0.65rem 0.75rem;
+    border-radius: 0.5rem;
+    border: 1px solid var(--border);
+    background: var(--bg-card-2);
+    color: var(--text);
+  }
+  input:focus, select:focus, button:focus { outline: 2px solid var(--accent); }
+
+  button, .btn {
+    font-size: 1.05rem;
+    font-weight: 700;
+    padding: 0.85rem 1.5rem;
+    border-radius: 0.6rem;
+    border: none;
+    background: var(--accent);
+    color: #06202f;
+    cursor: pointer;
+    margin: 0.5rem 0.5rem 0.5rem 0;
+  }
+  button.secondary { background: var(--bg-card-2); color: var(--text); border: 1px solid var(--border); }
+  button:hover { filter: brightness(1.1); }
+
+  .checkbox-row { display: flex; align-items: center; gap: 0.6rem; margin: 1rem 0; }
+  .checkbox-row input[type="checkbox"] { width: 1.4rem; height: 1.4rem; }
+  .checkbox-row label { margin: 0; font-weight: 600; }
+
+  .collapsible-body { display: none; padding-top: 0.5rem; }
+  .collapsible-body.open { display: block; }
+
+  /* ---------- Tooltip / 專有名詞 ---------- */
+  .term {
+    position: relative;
+    text-decoration: underline dotted var(--accent-2);
+    text-underline-offset: 3px;
+    cursor: help;
+    color: inherit;
+  }
+  .term .tooltip-content {
+    display: none;
+    position: absolute;
+    left: 0;
+    bottom: 130%;
+    z-index: 100;
+    width: max-content;
+    max-width: 260px;
+    background: #0c1620;
+    color: var(--text);
+    border: 1px solid var(--accent);
+    border-radius: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    font-size: 0.9rem;
+    font-weight: normal;
+    line-height: 1.5;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.4);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .term:hover .tooltip-content { display: block; }
+  }
+  .term.tt-open .tooltip-content { display: block; }
+
+  /* ---------- Output cards (比較卡片) ---------- */
+  .compare-wrap {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  @media (min-width: 900px) {
+    .compare-wrap.cols-3 { grid-template-columns: repeat(3, 1fr); }
+  }
+  .compare-card {
+    background: var(--bg-card-2);
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    padding: 1rem;
+  }
+  .compare-card.recommended { border: 2px solid var(--good); }
+  .badge {
+    display: inline-block;
+    font-size: 0.8rem;
+    font-weight: 700;
+    padding: 0.2rem 0.6rem;
+    border-radius: 1rem;
+    background: var(--good);
+    color: #06210f;
+    margin-bottom: 0.5rem;
+  }
+  .badge.warn { background: var(--warn); color: #402c00; }
+  .badge.bad { background: var(--bad); color: #ffffff; }
+
+  .formula {
+    font-family: "Consolas", "Cascadia Mono", monospace;
+    background: #0c1620;
+    border: 1px solid var(--border);
+    border-radius: 0.4rem;
+    padding: 0.6rem 0.8rem;
+    margin: 0.5rem 0;
+    overflow-x: auto;
+    font-size: 0.95rem;
+  }
+
+  .note { color: var(--text-dim); font-size: 0.92rem; }
+
+  /* ---------- Footer disclaimer ---------- */
+  footer {
+    position: fixed;
+    left: 0; right: 0; bottom: 0;
+    background: #0c1620;
+    border-top: 1px solid var(--border);
+    color: var(--text-dim);
+    font-size: 0.82rem;
+    padding: 0.6rem 1rem;
+    text-align: center;
+    z-index: 60;
+  }
+
+  #printFootnotes { display: none; }
+
+  /* ---------- Print ---------- */
+  @media print {
+    body { background: #fff; color: #000; padding-bottom: 0; }
+    .tabbar, footer, .no-print, button { display: none !important; }
+    .module { display: block !important; }
+    .card, .compare-card, .intro-banner { background: #fff; border-color: #999; color: #000; }
+    .formula { background: #f2f2f2; border-color: #999; color: #000; }
+    .term .tooltip-content { display: none !important; }
+    .term { text-decoration: none; }
+    #printFootnotes {
+      display: block;
+      margin-top: 2rem;
+      border-top: 2px solid #000;
+      padding-top: 1rem;
+    }
+    #printFootnotes h3 { font-size: 1.1rem; }
+    #printFootnotes ol { padding-left: 1.2rem; }
+  }
+</style>
+</head>
+<body>
+
+<div class="tabbar" role="tablist">
+  <button class="tab-btn" id="tabA" role="tab" aria-selected="true" onclick="switchModule('A')">模組 A｜房產處分稅務決策</button>
+  <button class="tab-btn" id="tabB" role="tab" aria-selected="false" onclick="switchModule('B')">模組 B｜勞保／國保退休給付試算</button>
+</div>
+
+<main>
+  <div class="intro-banner">
+    本工具僅供參考，依 2026 年 7 月現行法規整理，不構成法律、稅務或社會保險專業意見；
+    實際稅負與給付金額請以國稅局、勞保局等主管機關核定為準。
+  </div>
+
+  <section id="moduleA" class="module active" aria-labelledby="tabA">
+    <h1>模組 A：房產處分稅務決策</h1>
+    <div class="card">
+      <p class="note">此模組尚在建置中，接下來會依規格書逐步加入房產清單輸入、稅務判定邏輯與比較卡片輸出。</p>
+    </div>
+  </section>
+
+  <section id="moduleB" class="module" aria-labelledby="tabB">
+    <h1>模組 B：勞保／國保退休給付試算</h1>
+    <div class="card">
+      <p class="note">此模組尚在建置中，接下來會依規格書分階段加入勞保單人試算、國保與雙人比較、過世情境與遺屬給付、農保勾選展開。</p>
+    </div>
+  </section>
+
+  <div id="printFootnotes">
+    <h3>名詞解釋</h3>
+    <ol id="printFootnotesList"></ol>
+  </div>
+</main>
+
+<footer>
+  本工具僅供參考，依 2026 年 7 月現行法規整理，不構成法律、稅務或社會保險專業意見；實際稅負與給付金額以國稅局、勞保局等主管機關核定為準。
+</footer>
+
+<script>
+/* ===================== 共用：頁籤切換 ===================== */
+function switchModule(which) {
+  const isA = which === 'A';
+  document.getElementById('moduleA').classList.toggle('active', isA);
+  document.getElementById('moduleB').classList.toggle('active', !isA);
+  document.getElementById('tabA').setAttribute('aria-selected', isA ? 'true' : 'false');
+  document.getElementById('tabB').setAttribute('aria-selected', !isA ? 'true' : 'false');
+}
+
+/* ===================== 共用：專有名詞 tooltip ===================== */
+// 用法：<span class="term" data-def="白話定義文字">專有名詞</span>
+// 會自動在名詞後插入 .tooltip-content，並在 print 區塊彙整為名詞解釋清單
+function initTerms(root) {
+  const scope = root || document;
+  const seen = new Set();
+  const list = document.getElementById('printFootnotesList');
+
+  scope.querySelectorAll('.term[data-def]').forEach(function (el) {
+    if (!el.querySelector('.tooltip-content')) {
+      const tip = document.createElement('span');
+      tip.className = 'tooltip-content';
+      tip.textContent = el.getAttribute('data-def');
+      el.appendChild(tip);
+    }
+    el.addEventListener('click', function (e) {
+      e.stopPropagation();
+      const isOpen = el.classList.contains('tt-open');
+      document.querySelectorAll('.term.tt-open').forEach(function (o) { o.classList.remove('tt-open'); });
+      if (!isOpen) el.classList.add('tt-open');
+    });
+
+    const label = el.childNodes[0] ? el.childNodes[0].textContent.trim() : el.textContent.trim();
+    const key = label + '|' + el.getAttribute('data-def');
+    if (!seen.has(key)) {
+      seen.add(key);
+      const li = document.createElement('li');
+      li.textContent = label + '：' + el.getAttribute('data-def');
+      list.appendChild(li);
+    }
+  });
+}
+
+document.addEventListener('click', function () {
+  document.querySelectorAll('.term.tt-open').forEach(function (o) { o.classList.remove('tt-open'); });
+});
+
+/* ===================== 共用：展開/收合區塊 ===================== */
+// 用法：<button onclick="toggleCollapse('idOfBody', this)">...</button> <div id="idOfBody" class="collapsible-body">...</div>
+function toggleCollapse(bodyId, triggerEl) {
+  const body = document.getElementById(bodyId);
+  const willOpen = !body.classList.contains('open');
+  body.classList.toggle('open', willOpen);
+  if (triggerEl) triggerEl.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+}
+
+/* ===================== 模組 A／B 常數（法規基準日：2026 年 7 月）=====================
+   下一步會依查證結果填入實際數字與計算函式，此處先保留結構。 */
+const MODULE_A_CONSTANTS = {
+  asOf: "2026-07",
+  // 房地合一 2.0、土增稅、贈與稅、遺產稅、契稅相關常數，待查證後填入
+};
+
+const MODULE_B_CONSTANTS = {
+  asOf: "2026-07",
+  // 勞保、國保、農保／老農津貼、平均餘命相關常數，待查證後填入
+};
+
+/* ===================== 初始化 ===================== */
+document.addEventListener('DOMContentLoaded', function () {
+  initTerms(document);
+});
+</script>
+
+</body>
+</html>
