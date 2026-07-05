@@ -324,9 +324,45 @@
 
   <section id="moduleB" class="module" aria-labelledby="tabB">
     <h1>模組 B：勞保／國保退休給付試算</h1>
+    <p class="note">第一階段：勞保單人試算（年金 A/B 式擇優、一次金、提前減給／延後增給）。國保、雙人比較、過世情境與農保將於後續階段加入。</p>
+
     <div class="card">
-      <p class="note">此模組尚在建置中，接下來會依規格書分階段加入勞保單人試算、國保與雙人比較、過世情境與遺屬給付、農保勾選展開。</p>
+      <h2>① 基本資料</h2>
+      <div class="card-grid cols-3">
+        <div>
+          <label for="bCurrentAge">現在年齡</label>
+          <input type="number" id="bCurrentAge" min="0" value="55">
+        </div>
+        <div>
+          <label for="bClaimAge">預計請領年齡</label>
+          <input type="number" id="bClaimAge" min="55" max="70" value="65">
+        </div>
+        <div>
+          <label for="bYears">
+            <span class="term" data-def="加保期間所有月份的投保薪資年資合計，滿一年以365天或12個月計算，未滿整年部分依實際月數比例計算。">勞保年資</span>
+            （年）
+          </label>
+          <input type="number" id="bYears" min="0" step="0.5" value="30">
+        </div>
+      </div>
+      <div class="card-grid cols-2">
+        <div>
+          <label for="bAvgWage">
+            平均月投保薪資（年金用，
+            <span class="term" data-def="按加保期間最高60個月之月投保薪資平均計算；參加保險未滿5年者，按實際投保年資之平均月投保薪資計算。">最高60個月平均</span>
+            ，留空僅顯示公式）
+          </label>
+          <input type="number" id="bAvgWage" min="0" step="1" placeholder="例如 45800">
+        </div>
+        <div class="checkbox-row" style="margin-top:2.1rem;">
+          <input type="checkbox" id="bPre2009">
+          <label for="bPre2009">2009年1月1日勞保年金制度施行前已有勞保年資（可選擇一次請領老年給付）</label>
+        </div>
+      </div>
+      <button type="button" onclick="runLaborCalc()">試算勞保老年給付</button>
     </div>
+
+    <div id="laborOutput"></div>
   </section>
 
   <div id="printFootnotes">
@@ -431,7 +467,54 @@ const MODULE_A_CONSTANTS = {
 
 const MODULE_B_CONSTANTS = {
   asOf: "2026-07",
-  // 勞保、國保、農保／老農津貼、平均餘命相關常數，待查證後填入
+  laborPension: {
+    formulaARatePercent: 0.775,
+    formulaABase: 3000,
+    formulaBRatePercent: 1.55,
+    avgWageMonths: 60,
+    fullClaimAge: 65, // 民國51年次以後出生一律65歲；50年次以前依對照表(60~64歲)，本工具以65歲為預設
+    fullAgeTableNote: "46年次以前60歲；47年次61歲；48年次62歲；49年次63歲；50年次64歲；51年次以後65歲。",
+    earlyMaxYears: 5,
+    earlyReducePerYear: 0.04,
+    delayMaxYears: 5,
+    delayIncreasePerYear: 0.04,
+    lumpSum: {
+      avgWageMonths: 36,
+      perYearMonthsFirst15: 1,
+      perYearMonthsAfter15: 2,
+      maxMonthsBefore60: 45,
+      maxMonthsTotal: 50,
+      maxYearsAfter60: 5,
+      eligibility: "限民國98年（2009年）1月1日勞保年金制度施行前，已有勞保年資者，得選擇一次請領老年給付。",
+    },
+    survivorPensionRate: 0.50,
+  },
+  nationalPension: {
+    monthlyInsuredAmount: 21103,
+    formulaARatePercent: 0.65,
+    formulaAAddOn: 5000,
+    formulaAAddOnNote: "自2026年7月1日起規劃由4,049元調高為5,000元（配合六大社福加碼23.5%），實際生效以立法院三讀及正式公告為準；如尚未生效請暫以4,049元試算。",
+    formulaBRatePercent: 1.3,
+    claimAge: 65,
+    aFormExcludedNote: "已領取相關社會保險老年給付（含勞保老年給付、軍公教保養老給付等）或社福津貼（含老農津貼）者，僅能適用B式。",
+    premiumRate: 0.105,
+  },
+  farmerInsurance: {
+    oldFarmerAllowanceCurrent: 8110,
+    oldFarmerAllowancePendingNote: "行政院已提修法草案擬調高至10,000元（自2026年上半年推動），惟尚待立法院三讀通過，目前仍以現行8,110元為準，請留意最新進度。",
+    eligibleAge: 65,
+    eligibleYears: 15,
+    halfAllowanceNote: "民國103年7月17日以前參加農保、年資滿6個月未滿15年者，得領半額。",
+    exclusionNote: "農保與勞保／國保原則上不得同時加保；老農津貼與國保老年年金不得重複請領，僅能擇一。",
+    wealthTestIncome: 500000,
+    wealthTestProperty: 5000000,
+  },
+  lifeExpectancy: {
+    tableYear: "民國113年（2024年）簡易生命表（內政部公布之最新一期）",
+    overall: 80.77,
+    male: 77.42,
+    female: 84.30,
+  },
 };
 
 /* ===================== 模組 A：資料模型 ===================== */
@@ -754,6 +837,109 @@ function runComparison() {
   `;
   document.getElementById("comparisonOutput").innerHTML = html;
   initTerms(document.getElementById("comparisonOutput"));
+}
+
+/* ===================== 模組 B：勞保單人試算（獨立函式，未來可擴充） ===================== */
+function laborFormulaA(avgWage, years) {
+  const c = MODULE_B_CONSTANTS.laborPension;
+  return avgWage * years * (c.formulaARatePercent / 100) + c.formulaABase;
+}
+function laborFormulaB(avgWage, years) {
+  const c = MODULE_B_CONSTANTS.laborPension;
+  return avgWage * years * (c.formulaBRatePercent / 100);
+}
+function laborClaimAgeAdjust(claimAge, fullAge) {
+  const c = MODULE_B_CONSTANTS.laborPension;
+  const diff = claimAge - fullAge;
+  if (diff < 0) {
+    const yrs = Math.min(c.earlyMaxYears, Math.abs(diff));
+    return { pct: -yrs * c.earlyReducePerYear, label: `提前${Math.abs(diff)}年（每年減給${c.earlyReducePerYear * 100}%）` };
+  }
+  if (diff > 0) {
+    const yrs = Math.min(c.delayMaxYears, diff);
+    return { pct: yrs * c.delayIncreasePerYear, label: `延後${diff}年（每年增給${c.delayIncreasePerYear * 100}%）` };
+  }
+  return { pct: 0, label: "依法定請領年齡請領，無提前減給或延後增給" };
+}
+function laborLumpSumMonths(years) {
+  const c = MODULE_B_CONSTANTS.laborPension.lumpSum;
+  const yearsCapped = Math.min(years, 30);
+  const first = Math.min(yearsCapped, 15) * c.perYearMonthsFirst15;
+  const after = Math.max(0, yearsCapped - 15) * c.perYearMonthsAfter15;
+  return Math.min(first + after, c.maxMonthsBefore60);
+}
+
+function runLaborCalc() {
+  const currentAge = Number(document.getElementById("bCurrentAge").value || 0);
+  const claimAge = Number(document.getElementById("bClaimAge").value || 65);
+  const years = Number(document.getElementById("bYears").value || 0);
+  const avgWageRaw = document.getElementById("bAvgWage").value;
+  const avgWage = avgWageRaw === "" ? null : Number(avgWageRaw);
+  const pre2009 = document.getElementById("bPre2009").checked;
+  const c = MODULE_B_CONSTANTS.laborPension;
+  const fullAge = c.fullClaimAge;
+
+  let html = `<div class="card"><h2>勞保老年給付試算結果</h2>`;
+  html += `<p class="note">法定請領年齡：本工具預設為65歲（<span class="term" data-def="${c.fullAgeTableNote}">依出生年次對照表</span>，民國51年次以後出生者一律65歲）；可提前最多${c.earlyMaxYears}年或延後最多${c.delayMaxYears}年請領。</p>`;
+
+  if (avgWage === null || avgWage <= 0 || years <= 0) {
+    html += `
+      <div class="formula">老年年金 A式 ＝ 平均月投保薪資 × 年資 × ${c.formulaARatePercent}% + ${c.formulaABase}元</div>
+      <div class="formula">老年年金 B式 ＝ 平均月投保薪資 × 年資 × ${c.formulaBRatePercent}%</div>
+      <p class="note">兩式擇優發給。請輸入年資與平均月投保薪資以實際試算金額。</p>`;
+  } else {
+    const A = laborFormulaA(avgWage, years);
+    const B = laborFormulaB(avgWage, years);
+    const chosen = Math.max(A, B);
+    const chosenLabel = A >= B ? "A式" : "B式";
+    const adj = laborClaimAgeAdjust(claimAge, fullAge);
+    const finalMonthly = chosen * (1 + adj.pct);
+
+    html += `
+      <div class="formula">A式 ＝ ${avgWage.toLocaleString()} × ${years} × ${c.formulaARatePercent}% + ${c.formulaABase} ＝ 約 ${Math.round(A).toLocaleString()} 元/月</div>
+      <div class="formula">B式 ＝ ${avgWage.toLocaleString()} × ${years} × ${c.formulaBRatePercent}% ＝ 約 ${Math.round(B).toLocaleString()} 元/月</div>
+      <p class="note">兩式擇優：<b>${chosenLabel}</b>較高，月領約 ${Math.round(chosen).toLocaleString()} 元（未調整前）。</p>
+      <p class="note">請領年齡 ${claimAge} 歲，${adj.label}，調整後月領約 <b>${Math.round(finalMonthly).toLocaleString()} 元</b>。</p>
+    `;
+
+    // 提前/延後對照表
+    let tableRows = "";
+    for (let age = fullAge - c.earlyMaxYears; age <= fullAge + c.delayMaxYears; age++) {
+      const a = laborClaimAgeAdjust(age, fullAge);
+      const amt = Math.round(chosen * (1 + a.pct));
+      const isChosen = age === claimAge;
+      tableRows += `<tr style="${isChosen ? "color:var(--accent);font-weight:700;" : ""}"><td>${age}歲</td><td>${amt.toLocaleString()} 元/月</td><td>${a.label}</td></tr>`;
+    }
+    html += `
+      <h3>不同請領年齡對照</h3>
+      <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;">
+        <tr style="text-align:left;color:var(--text-dim);"><th>請領年齡</th><th>月領金額</th><th>調整說明</th></tr>
+        ${tableRows}
+      </table></div>
+    `;
+
+    // 一次金比較
+    if (pre2009) {
+      const months = laborLumpSumMonths(years);
+      const lumpSum = avgWage * months;
+      const breakEvenMonths = finalMonthly > 0 ? lumpSum / finalMonthly : 0;
+      const breakEvenYears = breakEvenMonths / 12;
+      const breakEvenAge = claimAge + breakEvenYears;
+      html += `
+        <h3>一次請領老年給付（因有2009年前年資，可選擇）</h3>
+        <div class="formula">給付月數 ＝ min(前15年×1個月 + 超過15年部分×2個月, 45個月)（60歲前年資，本工具簡化未拆分60歲後年資，如有請洽勞保局精算）＝ ${months} 個月</div>
+        <div class="formula">一次金總額 ＝ 平均月投保薪資（近3年/36個月平均，本工具簡化沿用同一平均薪資輸入）× ${months} 個月 ＝ 約 ${Math.round(lumpSum).toLocaleString()} 元</div>
+        <p class="note">損益兩平：約在請領後 <b>${breakEvenYears.toFixed(1)} 年</b>（約 ${breakEvenAge.toFixed(0)} 歲）月領年金累積金額會超過一次金總額。</p>
+        <p class="note">內政部${MODULE_B_CONSTANTS.lifeExpectancy.tableYear}平均壽命為 ${MODULE_B_CONSTANTS.lifeExpectancy.overall} 歲（男${MODULE_B_CONSTANTS.lifeExpectancy.male}歲、女${MODULE_B_CONSTANTS.lifeExpectancy.female}歲），可作為損益兩平年齡的參考對照，惟平均餘命為母體統計，不代表個人實際壽命。</p>
+        <p class="note" style="color:var(--warn);">⚠️ 月領年金者身故後，遺屬可請領遺屬年金（原年金×${c.survivorPensionRate * 100}%，有最低保障）或遺屬津貼／差額給付；一次請領老年給付後身故，遺屬則無法再請領勞保相關給付，這是一次領與月領的核心差異之一，請一併考量家庭狀況。</p>
+      `;
+    } else {
+      html += `<p class="note">您未勾選「2009年前有勞保年資」，依規定僅能請領年金，不提供一次請領選項。</p>`;
+    }
+  }
+  html += `</div>`;
+  document.getElementById("laborOutput").innerHTML = html;
+  initTerms(document.getElementById("laborOutput"));
 }
 
 /* ===================== 初始化 ===================== */
