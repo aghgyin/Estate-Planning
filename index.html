@@ -113,6 +113,7 @@
     color: var(--text);
   }
   input:focus, select:focus, button:focus { outline: 2px solid var(--accent); }
+  input:disabled { opacity: 0.4; cursor: not-allowed; background: #14171c; }
 
   button, .btn {
     font-size: 1.05rem;
@@ -637,7 +638,7 @@ function propertyCardHTML(p) {
       </div>
       <div>
         <label>居住年數</label>
-        <input type="number" min="0" data-field="selfUseYears" value="${p.selfUse.years}">
+        <input type="number" min="0" data-field="selfUseYears" value="${p.selfUse.years}" ${p.selfUse.registered ? "" : "disabled"}>
       </div>
       <div class="checkbox-row" style="margin-top:1.6rem;">
         <input type="checkbox" data-field="soleProperty" ${p.soleProperty ? "checked" : ""}>
@@ -686,7 +687,11 @@ function handlePropertyFieldChange(el, isChangeEvent) {
       break;
     case "priorOwnerAcquireDate": p.priorOwnerAcquireDate = el.value; break;
     case "priorOwnerAcquireMethod": p.priorOwnerAcquireMethod = el.value; break;
-    case "selfUseRegistered": p.selfUse.registered = el.checked; break;
+    case "selfUseRegistered":
+      p.selfUse.registered = el.checked;
+      if (!el.checked) p.selfUse.years = 0;
+      if (isChangeEvent) renderPropertyList();
+      break;
     case "selfUseYears": p.selfUse.years = Number(el.value || 0); break;
     case "soleProperty": p.soleProperty = el.checked; break;
   }
